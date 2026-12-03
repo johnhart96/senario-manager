@@ -54,6 +54,18 @@ names, invoice references), occasional brevity or small typos where in character
 (a simple "- " list is fine), no placeholders like [Name], and never mention AI, simulation,
 scenario or training. Only say something is attached if you include a "document" in your JSON.`;
 
+// Settings → "Ignore dates in emails": staff often type real-world dates (or their PC's date
+// ends up in signatures and documents), which clash with the scenario calendar.
+const DATE_RULES = `
+DATES IN THE COMPANY'S EMAILS: ignore any dates, days of the month or years written in emails and
+attachments from the company (in the text, signatures, documents, deadlines or proposed meeting
+times). They may be wrong, so never mention, question or correct them, and never point out that a
+date is in the past, in the future or in a different year. Go only by "Current date/time" below.
+When you talk about timing, use relative terms ("today", "this week", "by Friday", "next month")
+rather than full dates with a year; any meeting or document date must be worked out from the
+current date/time below.
+`;
+
 function companyBrief(company) {
   const era = eraRules(clock.validYear(company.operatingYear));
   const staff = company.employees
@@ -62,7 +74,7 @@ function companyBrief(company) {
   return `The company you are dealing with: ${company.name} (${company.domain})
 What they do: ${company.description}
 Their staff (as known to outsiders):
-${staff}${era}`;
+${staff}${era}${company.ignoreDates ? DATE_RULES : ''}`;
 }
 
 // Memory of earlier dealings, and colleagues at the same organisation.

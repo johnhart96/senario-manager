@@ -106,6 +106,14 @@ const sink = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS']
   assert.strictEqual(engine.status().clockOffsetMs, 0);
   console.log('OK 5: without a year everything is present-day');
 
+  // 5b. "Ignore dates in emails": off by default; on, every prompt tells the AI to go by the scenario date.
+  assert.doesNotMatch(prompts[prompts.length - 1], /DATES IN THE COMPANY'S EMAILS/);
+  store.setSettings({ ...store.settings, scenario: { ...store.settings.scenario, ignoreDates: true } });
+  await engine.sendNow();
+  assert.match(prompts[prompts.length - 1], /DATES IN THE COMPANY'S EMAILS: ignore any dates/);
+  store.setSettings({ ...store.settings, scenario: { ...store.settings.scenario, ignoreDates: false } });
+  console.log('OK 5b: "Ignore dates in emails" adds the date rule to prompts');
+
   // 6. .senario round trip keeps the year settings.
   store.company.operatingYear = 2005;
   store.company.datedEmails = false;

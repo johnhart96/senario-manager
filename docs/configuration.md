@@ -53,6 +53,7 @@ Changing these settings, or the mail server address, rebinds it immediately.
 | Fictional TLD for customer domains | `local` | Generated customers get domains like `brightfoods.local`. |
 | Customers can attach documents | on | Lets customers and parties attach generated PDF, Word or Excel files (formats of the operating year). |
 | Customers can send meeting invitations | on | Lets them send calendar invitations when proposing a meeting. |
+| Ignore dates in emails | off | Customers and parties ignore dates written in your emails and attachments (text, signatures, documents) and go only by the scenario date. They never question a date, and talk about timing in relative terms ("by Friday", "next month"). Turn it on when staff mention real-world dates that clash with the operating year. |
 | Out-of-office chance (0–1) | `0.03` | Chance that a customer is away when an employee writes, sending an automatic reply first and the real one days later. |
 | Email format | HTML | **HTML (with plain-text copy)** sends `multipart/alternative` messages, as real mail clients do. **Plain text only** sends text. See [Email format](user-guide.md#email-format). |
 | Extra guidance for customers | *(empty)* | Free text added to every customer and party prompt. See [extra guidance](user-guide.md#extra-guidance). |

@@ -170,7 +170,7 @@ class Engine extends EventEmitter {
   }
 
   aiCompany() {
-    return { ...this.company, employees: this.employees() };
+    return { ...this.company, employees: this.employees(), ignoreDates: !!this.settings.scenario.ignoreDates };
   }
 
   // Add a dated note to a customer's or party's memory of the company.

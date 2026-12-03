@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS = {
     reviewBeforeSend: false, // hold AI-written emails in the Outbox until approved
     allowDocuments: true, // customers/parties may attach PDF, Word or Excel documents
     allowMeetings: true, // customers/parties may send meeting invitations
+    ignoreDates: false, // the AI ignores dates written in the company's emails (they may be real-world dates)
     oooChance: 0.03, // chance a customer is away and auto-replies first
     backgroundEnabled: true, // newsletters and automated notifications
     backgroundMinMin: 45,

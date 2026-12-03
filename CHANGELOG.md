@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows
 - **Direct debit invoices:** a direct debit can name an employee under **Email invoice to**. Each
   time a payment goes out, the payee emails them a PDF invoice marked as paid by direct debit.
   A back-dated direct debit sends one invoice for its latest payment, not one per missed payment.
+- **Ignore dates in emails** (Settings → Scenario behaviour): customers and parties ignore dates
+  written in the company's emails and go only by the scenario date, so real-world dates typed by
+  staff no longer confuse them. They use relative timing ("by Friday") instead of full dates.
 
 ## [0.9.1] - 2026-10-29
 
