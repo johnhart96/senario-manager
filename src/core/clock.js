@@ -39,4 +39,23 @@ function formatScenario(date, year) {
   return toScenario(date, year).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
 }
 
-module.exports = { offsetMs, toScenario, formatScenario, validYear, MIN_YEAR, MAX_YEAR };
+// Running faster than real time moves the calendar on (see Engine.calendarAheadMs): it is
+// applied in whole days, so the time of day still matches the real clock.
+const aheadDays = (aheadMs) => Math.max(0, Math.floor((Number(aheadMs) || 0) / DAY));
+
+// Calendar days, keeping the wall-clock time across daylight-saving changes.
+function addDays(date, days) {
+  const d = new Date(date);
+  d.setDate(d.getDate() + (Number(days) || 0));
+  return d;
+}
+
+// When a thread message was sent on the scenario calendar: recorded on the message since
+// 0.9.3 (scenarioDate); older messages are worked out from their real time.
+function messageDate(m, year) {
+  return m && m.scenarioDate ? new Date(m.scenarioDate) : toScenario(m.date, year);
+}
+
+const formatMessageDate = (m, year) => messageDate(m, year).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
+
+module.exports = { offsetMs, toScenario, formatScenario, validYear, aheadDays, addDays, messageDate, formatMessageDate, MIN_YEAR, MAX_YEAR, DAY };

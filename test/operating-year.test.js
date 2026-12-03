@@ -13,7 +13,9 @@ const nodemailer = require(ROOT + '/node_modules/nodemailer');
 const { Store } = require(ROOT + '/src/core/store');
 const { Engine } = require(ROOT + '/src/core/engine');
 const { saveSenario, loadSenario } = require(ROOT + '/src/core/senario-file');
+const clockMod = require(ROOT + '/src/core/clock');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await wait(50); } return false; };
 
 // Fake OpenAI: records prompts, answers with JSON shaped for whichever call it is.
 const prompts = [];
@@ -88,6 +90,47 @@ const sink = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS']
   const rec = Object.values(store.data.threads)[0].messages.find((m) => m.messageId === '<y3@x>');
   assert.ok(Math.abs(Date.parse(rec.date) - Date.now()) < 60000, 'stored with real receipt time, not the 2005 header');
   console.log('OK 3: thread dates in prompt =', threadDates.join(' / '));
+
+  // 3b. The calendar follows pace: 10 real minutes at 360× moves it on 2 whole days (10 × 359
+  //     minutes is 2.49 days), keeping the time of day. Prompts, Date headers, thread dates,
+  //     direct debits all use it; it survives a pace change, an exercise reset and .senario.
+  const bankMod = require(ROOT + '/src/core/bank');
+  const plusDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const day0 = engine.scenarioNow();
+  const dueOn = bankMod.isoDate(Date.UTC(day0.getFullYear(), day0.getMonth(), day0.getDate() + 2));
+  engine.addDirectDebit({ payee: 'British Gas', amount: 160, frequency: 'monthly', startDate: dueOn });
+  const gas = () => store.data.bank.directDebits.find((d) => d.payee === 'British Gas');
+  assert.strictEqual(gas().collected, 0, 'not due yet');
+  engine.setPace(360);
+  store.data.exercise.runningSince -= 10 * 60000; // ten real minutes at 360×
+  assert.strictEqual(engine.calendarDays(), 2);
+  const day2 = engine.scenarioNow();
+  assert.strictEqual(day2.toDateString(), plusDays(day0, 2).toDateString(), 'two days on');
+  assert.strictEqual(day2.getHours(), new Date().getHours(), 'time of day still matches the real clock');
+  engine.collectDirectDebits();
+  assert.strictEqual(gas().collected, 1, 'direct debit collected once its day arrives');
+  assert.strictEqual(store.data.bank.transactions.find((t) => t.payee === 'British Gas').date, dueOn);
+  const nCaptured = captured.length;
+  await engine.sendNow();
+  const longDay = day2.toLocaleDateString('en-GB', { dateStyle: 'full' }); // as in prompts
+  assert.ok(prompts[prompts.length - 1].includes(`Current date/time: ${longDay}`), `prompt dated ${longDay}`);
+  assert.ok(await until(() => captured.length > nCaptured));
+  const m3b = await simpleParser(captured[captured.length - 1]);
+  assert.strictEqual(m3b.date.toDateString(), day2.toDateString(), 'Date header two days on');
+  const rec3b = Object.values(store.data.threads).flatMap((t) => t.messages).find((m) => m.messageId === m3b.messageId);
+  assert.strictEqual(new Date(rec3b.scenarioDate).toDateString(), day2.toDateString(), 'message records its scenario date');
+  assert.ok(require(ROOT + '/src/core/ai').formatThread({ messages: [rec3b] }, 12, 2005).includes(longDay), 'thread shows the recorded date');
+  engine.setPace(1);
+  assert.strictEqual(engine.calendarDays(), 2, 'kept when the pace drops');
+  assert.ok(Math.abs(engine.status().calendarAheadMs - 10 * 60000 * 359) < 60000);
+  engine.resetExercise();
+  assert.strictEqual(engine.calendarDays(), 2, 'resetting the exercise does not rewind the calendar');
+  const f3 = path.join(os.tmpdir(), `cal-${process.pid}.senario`);
+  saveSenario(f3, store.data, {});
+  assert.strictEqual(clockMod.aheadDays(loadSenario(f3).data.exercise.aheadMs), 2, 'saved in .senario');
+  fs.rmSync(f3);
+  store.data.exercise.aheadMs = 0;
+  console.log(`OK 3b: calendar follows pace (${day0.toDateString()} → ${day2.toDateString()} in 10 min at 360×)`);
 
   // 4. "Date emails in the operating year" off → real date in header, prompts still 2005.
   store.company.datedEmails = false;

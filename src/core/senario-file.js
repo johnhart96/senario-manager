@@ -142,8 +142,11 @@ function saveSenario(file, data, { includeSecrets = false, appVersion = '' } = {
     const state = db.prepare('INSERT INTO state VALUES (?, ?)');
     const ex = data.exercise || {};
     // The clock is saved paused, with the time it had reached.
-    const running = ex.runningSince ? (Date.now() - ex.runningSince) * (Number(data.settings.scenario && data.settings.scenario.pace) || 1) : 0;
-    state.run('exercise', JSON.stringify({ elapsedMs: (ex.elapsedMs || 0) + running, runningSince: null, startedAt: ex.startedAt || null }));
+    const pace = Math.max(1, Number(data.settings.scenario && data.settings.scenario.pace) || 1);
+    const ranFor = ex.runningSince ? Date.now() - ex.runningSince : 0;
+    // aheadMs: how far the scenario calendar has moved ahead of the real clock (0.9.3).
+    state.run('exercise', JSON.stringify({ elapsedMs: (ex.elapsedMs || 0) + ranFor * pace, aheadMs: (Number(ex.aheadMs) || 0) + ranFor * (pace - 1),
+      runningSince: null, startedAt: ex.startedAt || null }));
     state.run('dkimKeys', JSON.stringify(data.dkimKeys || {}));
     const bankData = data.bank || {};
     state.run('bankAccount', JSON.stringify(bankData.account || {}));

@@ -204,7 +204,7 @@ function formatThread(thread, limit = 12, year = null) {
       const files = attachmentsForPrompt(m.attachments, i === lastWithFiles);
       const meeting = m.meeting ? `\n[Calendar invitation sent: ${m.meeting}]` : '';
       const response = m.meetingResponse ? `\n[${m.meetingResponse}]` : '';
-      return `--- ${clock.formatScenario(m.date, year)} | From: ${m.fromName || ''} <${m.from}> | To: ${m.to.join(', ')}${
+      return `--- ${clock.formatMessageDate(m, year)} | From: ${m.fromName || ''} <${m.from}> | To: ${m.to.join(', ')}${
         m.cc && m.cc.length ? ` | Cc: ${m.cc.join(', ')}` : ''
       }
 Subject: ${m.subject}

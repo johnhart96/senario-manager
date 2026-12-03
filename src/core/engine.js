@@ -161,12 +161,14 @@ class Engine extends EventEmitter {
     return clock.validYear(this.company.operatingYear);
   }
 
+  // Today on the scenario calendar: the real clock shifted into the operating year, plus the
+  // whole days gained by running faster than real time.
   scenarioNow() {
-    return clock.toScenario(new Date(), this.year);
+    return clock.addDays(clock.toScenario(new Date(), this.year), this.calendarDays());
   }
 
   nowText() {
-    return clock.formatScenario(new Date(), this.year);
+    return this.scenarioNow().toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
   }
 
   aiCompany() {
@@ -201,6 +203,7 @@ class Engine extends EventEmitter {
       pace: this.pace,
       operatingYear: this.year,
       clockOffsetMs: clock.offsetMs(this.year),
+      calendarAheadMs: this.calendarAheadMs(),
       exerciseMs: this.exerciseElapsed(),
       exerciseRunning: !!this.data.exercise.runningSince,
       injectsPending: (this.data.injects || []).filter((i) => i.status === 'pending').length,
@@ -340,12 +343,27 @@ class Engine extends EventEmitter {
 
   foldExercise() {
     const ex = this.data.exercise;
+    const ahead = this.calendarAheadMs();
     ex.elapsedMs = this.exerciseElapsed();
+    ex.aheadMs = ahead;
     ex.runningSince = this.running ? Date.now() : null;
   }
 
+  // How far the scenario calendar has moved ahead of the real clock: while running at N×
+  // pace, it gains (N - 1) × the real time. At 60×, a day every 24 real minutes. So payments
+  // promised "in 3 days", direct debits and dated documents spread over the days they cover.
+  // Resetting the exercise keeps it: the calendar never goes back over dates already used.
+  calendarAheadMs() {
+    const ex = this.data.exercise;
+    return (Number(ex.aheadMs) || 0) + (ex.runningSince ? (Date.now() - ex.runningSince) * (this.pace - 1) : 0);
+  }
+
+  calendarDays() {
+    return clock.aheadDays(this.calendarAheadMs());
+  }
+
   resetExercise() {
-    this.data.exercise = { elapsedMs: 0, runningSince: this.running ? Date.now() : null, startedAt: this.running ? new Date().toISOString() : null };
+    this.data.exercise = { elapsedMs: 0, aheadMs: this.calendarAheadMs(), runningSince: this.running ? Date.now() : null, startedAt: this.running ? new Date().toISOString() : null };
     for (const i of this.data.injects || []) {
       i.status = 'pending';
       delete i.firedAt;
@@ -478,6 +496,7 @@ class Engine extends EventEmitter {
     this.checkRecipients(to, cc);
     const thread0 = threadId && this.data.threads[threadId];
     const date = new Date();
+    const scenarioDate = this.scenarioNow();
     const people = new Map([...this.employeeMap()].map(([e, p]) => [e, p.name]));
     for (const [e, c] of this.contactMap()) people.set(e, c.name);
     const fmt = (e) => (people.get(lc(e)) ? { name: people.get(lc(e)), address: e } : e);
@@ -493,14 +512,14 @@ class Engine extends EventEmitter {
     const hdr = mailHeaders({
       sender: customer,
       year: this.year,
-      date: clock.toScenario(date, this.year),
+      date: scenarioDate,
       subject,
       threadIndex: thread0 && thread0.threadIndex,
       bulk: extra.background ? (extra.layout === 'newsletter' ? 'newsletter' : 'notification') : null,
     });
     const messageId = hdr.messageId;
     this.data.sentIds[messageId] = Date.now();
-    const sentDate = this.year && this.company.datedEmails !== false ? clock.toScenario(date, this.year) : date;
+    const sentDate = this.year && this.company.datedEmails !== false ? scenarioDate : date;
     await mail.sendMail(this.settings.mail, {
       messageId,
       envelope: { from: extra.envelopeFrom || customer.email, to: [...to, ...cc] },
@@ -527,6 +546,7 @@ class Engine extends EventEmitter {
       subject,
       body: String(body || '').trim(),
       date: date.toISOString(),
+      scenarioDate: scenarioDate.toISOString(),
       exerciseMs: this.exerciseElapsed(),
       direction: 'out',
       ...(extra.attachments && extra.attachments.length ? { attachments: extra.attachments.map((a) => a.record) } : {}),
@@ -926,6 +946,7 @@ class Engine extends EventEmitter {
       // Receipt time on the real clock, so ordering and delays stay consistent even
       // when lab machines' clocks are set to the scenario year.
       date: new Date().toISOString(),
+      scenarioDate: this.scenarioNow().toISOString(),
       exerciseMs: this.exerciseElapsed(),
       direction: 'in',
       attachments,
@@ -1257,16 +1278,31 @@ class Engine extends EventEmitter {
   checkInjects() {
     if (!this.running || this.firingInjects) return;
     const elapsed = this.exerciseElapsed();
-    const due = (this.data.injects || []).filter((i) => i.status === 'pending' && i.at * 60000 <= elapsed);
+    const firing = this.injectsFiring || new Map();
+    const due = (this.data.injects || []).filter((i) => i.status === 'pending' && i.at * 60000 <= elapsed && !firing.has(i.id));
     if (!due.length) return;
     this.firingInjects = true;
     (async () => {
-      for (const i of due) await this.fireInject(i.id);
+      for (const { id } of due) {
+        // Fire now, or an edit, may have dealt with it while earlier ones were being written.
+        const live = (this.data.injects || []).find((i) => i.id === id);
+        if (live && live.status === 'pending') await this.fireInject(id);
+      }
     })().finally(() => { this.firingInjects = false; });
   }
 
-  async fireInject(id) {
-    const inj = (this.data.injects || []).find((i) => i.id === id);
+  // One firing per inject at a time: writing the email takes a while, and until it is sent the
+  // inject is still pending. Fire now on an overdue inject used to race the timer and send twice.
+  fireInject(id) {
+    this.injectsFiring = this.injectsFiring || new Map();
+    if (this.injectsFiring.has(id)) return this.injectsFiring.get(id);
+    const run = this.fireInjectNow(id).finally(() => this.injectsFiring.delete(id));
+    this.injectsFiring.set(id, run);
+    return run;
+  }
+
+  async fireInjectNow(id) {
+    let inj = (this.data.injects || []).find((i) => i.id === id);
     if (!inj) throw new Error('Inject not found.');
     const label = inj.title || inj.subject || (inj.type === 'guidance' ? 'guidance change' : 'email');
     try {
@@ -1287,12 +1323,15 @@ class Engine extends EventEmitter {
         if (!sender) throw new Error('No sender chosen and no customers defined.');
         await this.generateEvent(sender, { brief: [inj.subject, inj.body].filter(Boolean).join('\n'), to: inj.to, skipReview: true });
       }
+      // Saving the list while it was written replaces the inject objects: record on the live one.
+      inj = (this.data.injects || []).find((i) => i.id === id) || inj;
       inj.status = 'sent';
       inj.firedAt = new Date().toISOString();
       inj.firedAtMs = this.exerciseElapsed();
       delete inj.error;
       this.log('info', `Inject fired at T+${Math.round(this.exerciseElapsed() / 60000)} min: ${label}`);
     } catch (e) {
+      inj = (this.data.injects || []).find((i) => i.id === id) || inj;
       inj.status = 'failed';
       inj.error = e.message;
       this.log('error', `Inject "${label}" failed: ${e.message}`);

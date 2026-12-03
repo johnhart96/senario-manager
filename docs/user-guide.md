@@ -473,6 +473,15 @@ The line under the slider shows the effective timings. Changing pace while runni
 everything already scheduled, so a reply due in an hour at 1× is due in a minute after moving to
 60×. Working-hours limits only apply at real-time pace.
 
+**The calendar moves with the pace.** While the scenario runs faster than real time, the
+scenario date moves on with it: at 60× a day passes every 24 real minutes, at 360× every 4
+minutes. A customer who pays "in 3 days" pays three scenario days later, direct debits come out
+on their own days, and the dates customers and parties write on invoices and other documents
+move on too. The date moves in whole days, so the time of day always matches the real clock.
+After a fast spell the weekday can differ from the real one. The calendar never goes back:
+dropping the pace or resetting the exercise clock keeps the date it reached, and it is saved in
+`.senario` files.
+
 ## Follow-ups
 
 If nobody answers a customer's email, the customer chases it after a random wait (**Settings →
@@ -568,7 +577,8 @@ Set **Company → Company operating year** (e.g. `2005`) to run the scenario in 
   always match the real clock. Tuesday 6 October 2026, 10:30 becomes Tuesday 4 October 2005,
   10:30. The sidebar shows the current scenario date. The day of the month can therefore differ
   from the real one by a few days. Emails, bank payments, direct debits and statements all use
-  this calendar, so they always agree with each other and with the sidebar.
+  this calendar, so they always agree with each other and with the sidebar. Running at a faster
+  [pace](#pace) moves the calendar on by whole days.
 - **Period-correct content:** customers and parties live in that year. Technology (fax,
   landlines, period mobiles), file formats, prices, laws, events and companies must fit it, with
   nothing from later.

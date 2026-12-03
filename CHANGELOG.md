@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.3] - 2026-12-03
+
+### Changed
+
+- **The scenario calendar moves with the pace.** Running faster than real time now moves the
+  scenario date on too (at 60×, a day every 24 real minutes), in whole days so times of day still
+  match the real clock. Customer payments, direct debits, statements and the dates on documents
+  customers and parties send now spread over the days they cover, instead of all landing on the
+  same date. Dropping the pace or resetting the exercise clock keeps the date reached; it is
+  saved in `.senario` files. Messages record their scenario date, so quoted lines and the
+  Conversations view keep the date each was sent.
+
+### Fixed
+
+- **Fire now** on an inject whose time had already passed sent it twice: once from the button and
+  once from the exercise clock, as the inject stays pending while its email is written.
+
 ## [0.9.2] - 2026-12-03
 
 ### Added

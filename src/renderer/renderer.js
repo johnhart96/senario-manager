@@ -13,6 +13,10 @@ let running = false;
 let currentThread = null;
 let localIps = [];
 let clockOffsetMs = 0;
+// How far the scenario calendar is ahead of the real clock (running faster than real time),
+// as of the last status, and how fast it is gaining: (pace - 1) while running.
+let calendar = { aheadMs: 0, gain: 0, at: Date.now() };
+const calendarDays = () => Math.max(0, Math.floor((calendar.aheadMs + (Date.now() - calendar.at) * calendar.gain) / 86400000));
 let lastStatus = {};
 const statusHooks = [];
 const tabHooks = {};
@@ -24,6 +28,16 @@ function toScenario(d) {
   const t = new Date(real.getTime() - clockOffsetMs);
   return new Date(t.getTime() + (t.getTimezoneOffset() - real.getTimezoneOffset()) * 60000);
 }
+
+// Today on the scenario calendar, as the engine has it.
+function scenarioToday() {
+  const d = toScenario(new Date());
+  d.setDate(d.getDate() + calendarDays());
+  return d;
+}
+
+// A message's scenario date: recorded on it since 0.9.3, else worked out from its real time.
+const msgDate = (m) => (m && m.scenarioDate ? new Date(m.scenarioDate) : toScenario(m.date));
 
 // Offset for an arbitrary year, mirroring core/clock.js (used for the live preview).
 function offsetFor(year) {
@@ -39,8 +53,8 @@ function offsetFor(year) {
 
 function renderScenarioDate() {
   const el = $('#scenarioDate');
-  el.hidden = !clockOffsetMs;
-  if (clockOffsetMs) el.textContent = toScenario(new Date()).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  el.hidden = !clockOffsetMs && !calendarDays();
+  if (!el.hidden) el.textContent = scenarioToday().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 setInterval(renderScenarioDate, 30000);
 
@@ -54,7 +68,7 @@ function renderYearHint() {
   }
   const saved = clockOffsetMs;
   clockOffsetMs = off;
-  const today = toScenario(new Date()).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const today = scenarioToday().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   clockOffsetMs = saved;
   $('#yearHint').textContent = off ? `Today in the scenario: ${today}` : 'Running in the present day.';
 }
@@ -550,6 +564,7 @@ function fmtExercise(ms) {
 function setStatus(s) {
   running = s.running;
   clockOffsetMs = s.clockOffsetMs || 0;
+  calendar = { aheadMs: s.calendarAheadMs || 0, gain: s.running ? Math.max(0, (s.pace || 1) - 1) : 0, at: Date.now() };
   renderScenarioDate();
   $('#statusDot').classList.toggle('on', running);
   $('#statusText').textContent = running ? 'Running' : 'Stopped';
@@ -611,7 +626,7 @@ function appendLog(entry) {
 // ---------- conversations ----------
 
 // Conversation dates are shown in the scenario's operating year.
-const fmtDate = (d) => toScenario(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const fmtDate = (m) => msgDate(m).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 async function loadThreads() {
   const showBg = $('#showBackground').checked;
@@ -626,7 +641,7 @@ async function loadThreads() {
       .map(
         (t) => `<div class="thread-item ${t.id === currentThread ? 'active' : ''}" data-id="${esc(t.id)}">
           <div class="subj">${tags(t)}${esc(t.subject || '(no subject)')}</div>
-          <div class="meta"><span>${esc(t.last ? t.last.fromName || t.last.from : '')}${t.attachments ? ` · 📎 ${t.attachments}` : ''}</span><span>${t.count} · ${fmtDate(t.updatedAt)}</span></div>
+          <div class="meta"><span>${esc(t.last ? t.last.fromName || t.last.from : '')}${t.attachments ? ` · 📎 ${t.attachments}` : ''}</span><span>${t.count} · ${fmtDate(t.last || { date: t.updatedAt })}</span></div>
         </div>`
       )
       .join('') || '<p class="muted empty-list">No conversations yet.</p>';
@@ -679,7 +694,7 @@ async function showThread(id) {
           <div class="msg-head">
             <span class="who">${esc(m.fromName || m.from)}</span>
             <span class="tag">${esc(kindLabel(m))}</span>
-            <span class="addr msg-date">${fmtDate(m.date)}${typeof m.exerciseMs === 'number' ? ` · ${fmtExercise(m.exerciseMs)}` : ''}</span>
+            <span class="addr msg-date">${fmtDate(m)}${typeof m.exerciseMs === 'number' ? ` · ${fmtExercise(m.exerciseMs)}` : ''}</span>
             <div class="addr">${esc(m.from)} → ${esc(m.to.join(', '))}${m.cc && m.cc.length ? ' · cc ' + esc(m.cc.join(', ')) : ''}</div>
           </div>
           ${m.meeting ? `<div class="meeting">📅 Meeting invitation: ${esc(m.meeting)}</div>` : ''}

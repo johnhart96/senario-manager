@@ -268,6 +268,26 @@ const DANA = 'dana@bright.local';
   store.settings.scenario.guidance = '';
   console.log('OK 10: injects fire on the exercise clock (exact, brief, guidance); reset re-arms them');
 
+  // 10b. Fire now on an overdue inject (added after its time had passed) sends it once, not
+  // once from the button and again from the timer; saving the list mid-fire doesn't re-arm it.
+  answers.email = () => ({ to: 'sam@co.local', subject: 'Invoice for IT kit', body: 'Hi Sam,\nInvoice attached.\n\nCarl' });
+  const sentInvoices = () => captured.filter((c) => /Subject: Invoice for IT kit/.test(c.raw.toString())).length;
+  const before10b = sentInvoices();
+  await wait(2100); // let the exercise clock pass 0 min
+  const [late] = engine.setInjects([{ at: 0, title: 'Late invoice', type: 'email', from: outlookAddr, to: ['sam@co.local'], mode: 'brief', body: 'Send the invoice.' }]);
+  engine.checkInjects();
+  const fired = engine.fireInject(late.id);
+  engine.setInjects(store.data.injects.map((i) => ({ ...i }))); // the Injects tab saving while it is written
+  engine.checkInjects();
+  await fired;
+  await wait(2500);
+  engine.checkInjects();
+  await wait(300);
+  assert.strictEqual(sentInvoices() - before10b, 1, 'overdue inject sent once');
+  assert.strictEqual(store.data.injects[0].status, 'sent');
+  engine.setInjects([]);
+  console.log('OK 10b: Fire now on an overdue inject sends it once');
+
   // 11. Report: per-employee answers, waiting and response times on the exercise clock.
   const r = report.compute({ data: store.data, company: store.company, contacts: engine.contactMap(), exerciseMs: engine.exerciseElapsed() });
   const ann = r.employees.find((e) => e.email === 'ann@co.local');

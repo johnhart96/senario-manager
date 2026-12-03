@@ -237,6 +237,15 @@ correction keeps the wall-clock time identical when DST changes fall on differen
 times are always real, and the shift is applied only for prompts, email `Date:` headers, quoted
 lines and display.
 
+On top of that, the **calendar follows pace**: `data.exercise.aheadMs` is how far the scenario
+calendar has moved ahead of the real clock, gaining `(pace - 1)` × real time while running
+(`Engine.calendarAheadMs()`, folded on stop and pace changes like `elapsedMs`, kept by
+`resetExercise()`). `scenarioNow()` adds it in whole days (`clock.aheadDays`, `clock.addDays`),
+so times of day stay real. Messages record `scenarioDate` when sent or received, which
+`formatThread()`, quoted lines and the Conversations view use (`clock.messageDate`); older
+messages fall back to shifting `date`. The status carries `calendarAheadMs` so the sidebar date
+keeps moving between updates.
+
 ## Storage
 
 - **Working state** (`store.js`): `senario-data.json` in the user-data folder, written

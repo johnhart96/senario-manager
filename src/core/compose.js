@@ -192,8 +192,9 @@ function textToHtml(text) {
 
 // ---------- quoting the previous message ----------
 
-function sentDate(date, year) {
-  return clock.toScenario(date, year).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
+// The quoted message's date on the scenario calendar.
+function sentDate(prev, year) {
+  return clock.formatMessageDate(prev, year);
 }
 
 const who = (name, email) => (name ? `${name} <${email}>` : email);
@@ -205,7 +206,7 @@ function quoteText(prev, style, { year, nameOf }) {
       '',
       '-----Original Message-----',
       `From: ${who(prev.fromName, prev.from)}`,
-      `Sent: ${sentDate(prev.date, year)}`,
+      `Sent: ${sentDate(prev, year)}`,
       `To: ${prev.to.map((e) => who(nameOf(e), e)).join('; ')}`,
       ...(prev.cc && prev.cc.length ? [`Cc: ${prev.cc.map((e) => who(nameOf(e), e)).join('; ')}`] : []),
       `Subject: ${prev.subject}`,
@@ -214,7 +215,7 @@ function quoteText(prev, style, { year, nameOf }) {
     ].join('\n');
   }
   const body = prev.body.split('\n').map((l) => '> ' + l).join('\n');
-  return `\n\nOn ${sentDate(prev.date, year)}, ${who(prev.fromName, prev.from)} wrote:\n${body}`;
+  return `\n\nOn ${sentDate(prev, year)}, ${who(prev.fromName, prev.from)} wrote:\n${body}`;
 }
 
 function quoteHtml(prev, style, { year, nameOf }) {
@@ -224,7 +225,7 @@ function quoteHtml(prev, style, { year, nameOf }) {
 <div><br></div>
 <div style="border:none;border-top:solid #B5C4DF 1.0pt;padding:3.0pt 0 0 0">
 <div><b>From:</b> ${esc(who(prev.fromName, prev.from))}<br>
-<b>Sent:</b> ${esc(sentDate(prev.date, year))}<br>
+<b>Sent:</b> ${esc(sentDate(prev, year))}<br>
 <b>To:</b> ${list(prev.to)}<br>${prev.cc && prev.cc.length ? `\n<b>Cc:</b> ${list(prev.cc)}<br>` : ''}
 <b>Subject:</b> ${esc(prev.subject)}</div>
 </div>
@@ -233,7 +234,7 @@ ${textToHtml(prev.body)}`;
   }
   return `
 <div><br></div>
-<div>On ${esc(sentDate(prev.date, year))}, ${esc(who(prev.fromName, prev.from))} wrote:</div>
+<div>On ${esc(sentDate(prev, year))}, ${esc(who(prev.fromName, prev.from))} wrote:</div>
 <blockquote style="margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex">
 ${textToHtml(prev.body)}
 </blockquote>`;
