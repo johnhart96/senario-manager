@@ -436,10 +436,11 @@
             <div><label>Frequency</label><select id="ddFreq"><option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option>
               <option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></div></div>
           <div><label>First payment</label><input id="ddStart" type="date" /></div>
+          <div><label>Email invoice to</label><select id="ddInvoiceTo"></select></div>
           <div><label>&nbsp;</label><button id="addDd">Add direct debit</button></div>
         </div>
         <div id="bankDd"></div>
-        <p class="muted small">Collected on each due date in the operating year, whether or not the scenario is running, even if that takes the account overdrawn. A first payment in the past collects everything missed since.</p>
+        <p class="muted small">Collected on each due date in the operating year, whether or not the scenario is running, even if that takes the account overdrawn. A first payment in the past collects everything missed since. With "Email invoice to" set, the payee emails that employee a PDF invoice each time a payment goes out (for a back-dated catch-up, only the latest).</p>
       </div>
       <div class="card">
         <h2>Transactions</h2>

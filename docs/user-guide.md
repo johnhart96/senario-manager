@@ -323,6 +323,12 @@ Regular payments out of the account, such as the phone bill, insurance or rent.
   account some history.
 - Monthly debits keep their day of the month; one on the 31st comes out on the last day of shorter
   months.
+- **Email invoice to:** pick an employee and, each time a payment goes out, the payee emails
+  them a PDF invoice marked as paid by direct debit (from `billing@<payee>.<tld>`, with the
+  reference, billing period and amount). A first payment in the past sends one invoice, for the
+  latest collection, not one per missed payment. Change who receives them, or choose
+  **Don't email**, from the list's **Invoice to** column. Invoices are sent even when Review
+  before sending is on, and are background mail, not conversations.
 - **Cancel** stops future payments. Payments already taken stay on the account.
 
 Trainees see the list (but can't change it) under **Direct Debits** in online banking.

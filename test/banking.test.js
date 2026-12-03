@@ -207,6 +207,37 @@ const SLOW = { name: 'Sue Slow', email: 'sue@slow.local', organisation: 'Slow & 
   assert.strictEqual(store.data.bank.transactions.filter((t) => t.description === 'DD BRITISH TELECOM' && t.directDebit).length, bt.length, 'cancelling keeps what was taken');
   console.log(`OK 9: direct debits (month ends, ${bt.length} back-dated collections, due-date collection once, cancel, .senario)`);
 
+  // 10. Direct debit invoices: the payee emails a PDF invoice when a payment goes out.
+  const fromWater = () => captured.filter((c) => c.from === 'billing@severnwater.local');
+  assert.throws(() => engine.addDirectDebit({ payee: 'X', amount: 5, frequency: 'monthly', startDate: today9, invoiceTo: 'nobody@co.local' }), /Choose an employee/);
+  // Back-dated three months: four collections, but only the latest is invoiced.
+  engine.addDirectDebit({ payee: 'Severn Water', reference: 'SW-4410', amount: '42.10', frequency: 'monthly', startDate: threeMonthsAgo, invoiceTo: 'Ann@co.local' });
+  const water = store.data.bank.directDebits.find((d) => d.payee === 'Severn Water');
+  assert.strictEqual(water.invoiceTo, 'ann@co.local');
+  assert.strictEqual(water.collected, 4);
+  assert.ok(await until(() => fromWater().length === 1), 'invoice emailed by the payee');
+  await wait(300);
+  assert.strictEqual(fromWater().length, 1, 'a catch-up sends one invoice, not one per collection');
+  const inv = await simpleParser(fromWater()[0].raw);
+  assert.match(inv.subject, /Your Severn Water invoice INV-[0-9A-F]{4}-0004/);
+  assert.match(inv.text, /paid by Direct Debit from your account ending 6819/);
+  const invPdf = inv.attachments.find((x) => x.contentType === 'application/pdf');
+  assert.ok(invPdf && /^Invoice INV-/.test(invPdf.filename), invPdf && invPdf.filename);
+  const invText = (await extractAttachments([{ filename: invPdf.filename, content: invPdf.content, size: invPdf.size, contentType: 'application/pdf' }]))[0].text;
+  for (const s of ['Severn Water', 'INVOICE', 'SW-4410', '£42.10', 'PAID', 'Direct Debit']) assert.ok(invText.includes(s), `invoice shows ${s}:\n${invText}`);
+  assert.ok(Object.values(store.data.threads).find((t) => /Severn Water invoice/.test(t.subject)).background, 'invoices are background mail');
+  // The next due date sends another; switching invoices off stops them.
+  water.startDate = bankMod.occurrence(water.startDate, 'monthly', -1);
+  engine.collectDirectDebits();
+  assert.ok(await until(() => fromWater().length === 2), 'next collection invoiced');
+  engine.setDirectDebitInvoice(water.id, '');
+  water.startDate = bankMod.occurrence(water.startDate, 'monthly', -1);
+  engine.collectDirectDebits();
+  await wait(300);
+  assert.strictEqual(water.collected, 6);
+  assert.strictEqual(fromWater().length, 2, 'no invoice once switched off');
+  console.log('OK 10: direct debit PDF invoices (one per catch-up, one per collection, can be switched off)');
+
   await engine.shutdown();
   openai.close();
   sink.close();

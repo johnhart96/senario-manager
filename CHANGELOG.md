@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Direct debit invoices:** a direct debit can name an employee under **Email invoice to**. Each
+  time a payment goes out, the payee emails them a PDF invoice marked as paid by direct debit.
+  A back-dated direct debit sends one invoice for its latest payment, not one per missed payment.
+
 ## [0.9.1] - 2026-10-29
 
 ### Fixed

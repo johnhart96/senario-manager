@@ -293,6 +293,7 @@ function wire() {
   handle('bank:removeUser', (username) => engine.removeBankUser(username));
   handle('bank:addDirectDebit', (dd) => engine.addDirectDebit(dd || {}));
   handle('bank:removeDirectDebit', (id) => engine.removeDirectDebit(id));
+  handle('bank:setDirectDebitInvoice', (id, to) => engine.setDirectDebitInvoice(id, to));
   handle('bank:openSite', () => {
     const o = store.data.bank.online;
     const host = o.bindAddress && o.bindAddress !== '0.0.0.0' ? o.bindAddress : '127.0.0.1';

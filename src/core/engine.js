@@ -615,7 +615,7 @@ class Engine extends EventEmitter {
       meta: { kind: draft.kind, ...(draft.followUpAttempt ? { followUp: draft.followUpAttempt } : {}) },
       headers: draft.headers,
       layout: draft.layout,
-      background: draft.kind === 'background' || draft.kind === 'statement',
+      background: ['background', 'statement', 'ddInvoice'].includes(draft.kind),
       envelopeFrom: draft.envelopeFrom,
     };
     const org = { name: customer.organisation || customer.name, email: customer.email, person: customer.name, year: this.year, now: this.scenarioNow() };
@@ -659,7 +659,7 @@ class Engine extends EventEmitter {
       extra,
     });
     if (draft.remember) this.remember(customer.email, draft.remember);
-    if (!['background', 'ooo', 'statement'].includes(draft.kind)) this.setStatus(thread, draft.resolves ? 'resolved' : 'open');
+    if (!['background', 'ooo', 'statement', 'ddInvoice'].includes(draft.kind)) this.setStatus(thread, draft.resolves ? 'resolved' : 'open');
     if (draft.followUp) this.scheduleFollowUp(customer, thread.id, record.messageId, (draft.followUpAttempt || 0) + 1);
     this.store.save();
     return { thread, record };
@@ -1447,18 +1447,36 @@ class Engine extends EventEmitter {
 
   // ---------- direct debits ----------
 
-  addDirectDebit({ payee, reference, amount, frequency, startDate }) {
+  // invoiceTo: an employee's email; each collection then emails them the payee's PDF invoice.
+  addDirectDebit({ payee, reference, amount, frequency, startDate, invoiceTo }) {
     const name = String(payee || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     const minor = Math.abs(bank.toMinor(amount));
     if (!name) throw new Error('Enter who the direct debit is paid to.');
     if (!(minor > 0)) throw new Error('Enter the amount that comes out each time.');
     if (!bank.FREQUENCIES[frequency]) throw new Error('Choose how often it comes out.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(startDate)) || Number.isNaN(Date.parse(startDate))) throw new Error('Choose the date of the first payment.');
-    const dd = { id: crypto.randomUUID(), payee: name, reference: String(reference || '').trim().slice(0, 18), amount: minor, frequency, startDate, collected: 0 };
+    const dd = { id: crypto.randomUUID(), payee: name, reference: String(reference || '').trim().slice(0, 18), amount: minor, frequency, startDate, collected: 0,
+      invoiceTo: this.invoiceRecipient(invoiceTo) };
     (this.data.bank.directDebits = this.data.bank.directDebits || []).push(dd);
     this.log('info', `Direct debit set up: ${bank.money(minor, this.data.bank.account.currency)} ${bank.FREQUENCIES[frequency].label.toLowerCase()} to ${name}, first on ${startDate}.`);
     this.store.save();
     this.collectDirectDebits();
+    this.emit('bank-changed');
+    return this.bankState();
+  }
+
+  invoiceRecipient(email) {
+    const e = lc(email);
+    if (!e) return '';
+    if (!this.employeeMap().has(e)) throw new Error('Choose an employee to receive the invoices.');
+    return e;
+  }
+
+  setDirectDebitInvoice(id, invoiceTo) {
+    const dd = (this.data.bank.directDebits || []).find((d) => d.id === id);
+    if (!dd) throw new Error('That direct debit no longer exists.');
+    dd.invoiceTo = this.invoiceRecipient(invoiceTo);
+    this.store.save();
     this.emit('bank-changed');
     return this.bankState();
   }
@@ -1479,22 +1497,78 @@ class Engine extends EventEmitter {
     const today = bank.isoDate(this.scenarioNow());
     const cur = this.data.bank.account.currency;
     let any = false;
+    const invoices = [];
     for (const dd of this.data.bank.directDebits || []) {
+      let last = null;
       for (let guard = 0; guard < 520 && bank.nextCollection(dd) <= today; guard++) {
         const date = bank.nextCollection(dd);
         this.data.bank.transactions.push({
           id: crypto.randomUUID(), date, amount: -dd.amount, description: bank.ddDescription(dd.payee),
           reference: dd.reference || undefined, counterparty: dd.payee, payee: dd.payee, directDebit: dd.id,
         });
+        last = { n: dd.collected || 0, date };
         dd.collected = (dd.collected || 0) + 1;
         any = true;
         this.log('info', `Direct debit: ${bank.money(dd.amount, cur)} to ${dd.payee} (${date}).`);
       }
+      // A back-dated catch-up invoices only its latest collection, rather than flooding the inbox.
+      if (last && dd.invoiceTo) invoices.push({ dd: { ...dd }, ...last });
     }
     if (any) {
       this.store.save();
       this.emit('bank-changed');
     }
+    for (const inv of invoices) {
+      this.sendDirectDebitInvoice(inv.dd, inv.n, inv.date)
+        .catch((e) => this.log('error', `Direct debit invoice from ${inv.dd.payee} not sent: ${e.message}`));
+    }
+  }
+
+  // The payee emails a PDF invoice for the n-th collection (0-based), marked as paid by direct debit.
+  async sendDirectDebitInvoice(dd, n, date) {
+    if (!this.employeeMap().has(lc(dd.invoiceTo))) throw new Error(`${dd.invoiceTo} is no longer an employee`);
+    const a = this.data.bank.account;
+    const cur = a.currency;
+    const tld = String(this.settings.scenario.customerTld || 'local').replace(/^\./, '');
+    const slug = String(dd.payee).toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'billing';
+    const number = `INV-${dd.id.replace(/-/g, '').slice(0, 4).toUpperCase()}-${String(n + 1).padStart(4, '0')}`;
+    const periodEnd = bank.isoDate(Date.parse(bank.occurrence(dd.startDate, dd.frequency, n + 1)) - 86400000);
+    const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const amount = bank.money(dd.amount, cur);
+    const freq = bank.FREQUENCIES[dd.frequency].label.toLowerCase();
+    const last4 = String(a.accountNumber).slice(-4);
+    await this.submit({
+      kind: 'ddInvoice',
+      senderInline: { name: `${dd.payee} Billing`, email: `billing@${slug}.${tld}`, organisation: dd.payee, kind: 'background' },
+      to: [lc(dd.invoiceTo)],
+      cc: [],
+      subject: `Your ${dd.payee} invoice ${number}`,
+      body: `Dear customer,\n\nPlease find attached your invoice ${number} for ${amount}.\n\n`
+        + `This has been paid by Direct Debit from your account ending ${last4} on ${day(date)}, so there is nothing more to pay.\n\n`
+        + `This is an automated message, please do not reply.\n\n${dd.payee}`,
+      layout: 'notification',
+      headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
+      document: {
+        format: 'pdf',
+        filename: `Invoice ${number}`,
+        title: 'Invoice',
+        reference: number,
+        date: day(date),
+        fields: {
+          'Bill to': a.accountName || this.company.name || '',
+          ...(dd.reference ? { 'Account reference': dd.reference } : {}),
+          'Billing period': `${day(date)} to ${day(periodEnd)}`,
+          'Payment method': `Direct Debit (${freq})`,
+          'Status': `PAID - collected ${day(date)} from account ending ${last4}`,
+        },
+        table: { columns: ['Description', 'Amount'], rows: [[`${dd.payee} - ${freq} charge`, amount]] },
+        totals: { 'Total': amount, 'Paid by Direct Debit': amount, 'Balance due': bank.money(0, cur) },
+        notes: 'Thank you for paying by Direct Debit. No further action is needed.',
+      },
+      followUp: false,
+      skipReview: true,
+    });
+    this.log('info', `${dd.payee} emailed invoice ${number} (${amount}, direct debit ${date}) to ${dd.invoiceTo}.`);
   }
 
   // ---------- online banking (core/webbank.js) ----------

@@ -43,10 +43,18 @@ async function loadBank() {
   if (!$('#stmtUntil').value) $('#stmtUntil').value = b.today;
   if (!$('#txDate').value) $('#txDate').value = b.today;
   if (!$('#ddStart').value) $('#ddStart').value = b.today;
+  // Direct debit invoices: who receives them, or nobody.
+  const invoiceOptions = (current) => `<option value="">Don't email</option>${staff.map((e) =>
+    `<option value="${esc(e.email)}"${(current || '').toLowerCase() === e.email.toLowerCase() ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}`;
+  const ddSel = $('#ddInvoiceTo');
+  const ddChosen = ddSel.dataset.init ? ddSel.value : (pickFirst ? pickFirst.email : '');
+  ddSel.innerHTML = invoiceOptions(ddChosen);
+  ddSel.dataset.init = '1';
   $('#bankDd').innerHTML = b.directDebits.length
-    ? `<table class="rtable"><thead><tr><th>Payee</th><th>Reference</th><th class="n">Amount</th><th>Frequency</th><th>Next payment</th><th class="n">Paid so far</th><th></th></tr></thead><tbody>${b.directDebits.map((d) => `<tr>
+    ? `<table class="rtable"><thead><tr><th>Payee</th><th>Reference</th><th class="n">Amount</th><th>Frequency</th><th>Next payment</th><th class="n">Paid so far</th><th>Invoice to</th><th></th></tr></thead><tbody>${b.directDebits.map((d) => `<tr>
         <td>${esc(d.payee)}</td><td>${esc(d.reference || '–')}</td><td class="n">${fmtMoney(d.amount)}</td><td>${esc(d.frequencyLabel)}</td>
         <td>${fmtDay(d.nextDate)}</td><td class="n">${d.collected}</td>
+        <td><select data-dd-invoice="${esc(d.id)}">${invoiceOptions(d.invoiceTo)}</select></td>
         <td class="n"><button class="link danger" data-dd-remove="${esc(d.id)}">Cancel</button></td></tr>`).join('')}</tbody></table>`
     : '<p class="muted small">No direct debits.</p>';
 
@@ -103,7 +111,7 @@ $('#addTx').addEventListener('click', (e) =>
 
 $('#addDd').addEventListener('click', (e) =>
   busy(e.target, async () => {
-    await window.api.addDirectDebit({ payee: $('#ddPayee').value, reference: $('#ddRef').value, amount: $('#ddAmount').value, frequency: $('#ddFreq').value, startDate: $('#ddStart').value });
+    await window.api.addDirectDebit({ payee: $('#ddPayee').value, reference: $('#ddRef').value, amount: $('#ddAmount').value, frequency: $('#ddFreq').value, startDate: $('#ddStart').value, invoiceTo: $('#ddInvoiceTo').value });
     $('#ddPayee').value = '';
     $('#ddRef').value = '';
     $('#ddAmount').value = '';
@@ -157,6 +165,15 @@ $('#tab-bank').addEventListener('click', (e) => {
   if (now) busy(now, async () => { await window.api.payNow(now.dataset.payNow); await loadBank(); });
   if (cancel && confirm('Cancel this payment? The customer will not pay this invoice.')) busy(cancel, async () => { await window.api.cancelPayment(cancel.dataset.payCancel); await loadBank(); });
   if (remove && confirm('Remove this transaction from the account?')) busy(remove, async () => { await window.api.removeTransaction(remove.dataset.txRemove); await loadBank(); });
+});
+
+$('#tab-bank').addEventListener('change', (e) => {
+  const sel = e.target.closest('[data-dd-invoice]');
+  if (!sel) return;
+  window.api.setDirectDebitInvoice(sel.dataset.ddInvoice, sel.value)
+    .then(() => toast(sel.value ? 'Invoices will be emailed' : 'Invoices will not be emailed'))
+    .catch((err) => toast(err.message, true))
+    .finally(loadBank);
 });
 
 tabHooks.bank = loadBank;

@@ -69,6 +69,7 @@ contextBridge.exposeInMainWorld('api', {
   removeBankUser: (username) => call('bank:removeUser', username),
   addDirectDebit: (dd) => call('bank:addDirectDebit', dd),
   removeDirectDebit: (id) => call('bank:removeDirectDebit', id),
+  setDirectDebitInvoice: (id, to) => call('bank:setDirectDebitInvoice', id, to),
   openBankSite: () => call('bank:openSite'),
   removeThread: (id) => call('threads:remove', id),
   testOpenAI: () => call('test:openai'),

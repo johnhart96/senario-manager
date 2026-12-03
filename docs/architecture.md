@@ -150,7 +150,9 @@ background.
 debits keep their day (clamped to the month's end) and never drift. `collectDirectDebits()` takes
 every collection due up to `scenarioNow()`, catching up on missed ones, and runs on a 60 s
 interval (unref'd, independent of the scenario running), at start-up, when one is added and when
-a scenario is loaded.
+a scenario is loaded. A direct debit with `invoiceTo` (an employee's email) then has its payee send
+a `ddInvoice` draft (background, skips review) with a PDF built by `documents.generate`, via
+`sendDirectDebitInvoice(dd, n, date)`: one per collection, but only the latest of a catch-up.
 
 ### Online banking
 
